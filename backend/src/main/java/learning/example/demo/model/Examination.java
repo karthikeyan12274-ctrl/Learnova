@@ -1,0 +1,3 @@
+package learning.example.demo.model;
+import jakarta.persistence.*; import org.hibernate.annotations.UuidGenerator; import java.time.Instant; import java.util.UUID;
+@Entity @Table(name="examinations") public class Examination { @Id @GeneratedValue @UuidGenerator private UUID id; @Column(nullable=false) private String title; @Column(name="duration_minutes",nullable=false) private int durationMinutes; @Column(name="created_at",nullable=false) private Instant createdAt; protected Examination(){} public Examination(String title,int durationMinutes){this.title=title;this.durationMinutes=durationMinutes;this.createdAt=Instant.now();} public UUID getId(){return id;} public String getTitle(){return title;} public int getDurationMinutes(){return durationMinutes;} }

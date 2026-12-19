@@ -1,0 +1,6 @@
+.env
+.env.local
+backend/storage/
+backend/target/
+frontend/dist/
+frontend/node_modules/
