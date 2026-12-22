@@ -1,0 +1,3 @@
+package learning.example.demo.model;
+import jakarta.persistence.*; import java.time.Instant;
+@Entity @Table(name="admin_settings") public class AdminSetting { @Id @Column(name="setting_key",length=80) private String key; @Column(name="setting_value",nullable=false,length=500) private String value; @Column(name="updated_by",nullable=false) private String updatedBy; @Column(name="updated_at",nullable=false) private Instant updatedAt=Instant.now(); protected AdminSetting(){} public AdminSetting(String key,String value,String by){this.key=key;this.value=value;this.updatedBy=by;} public String getKey(){return key;} public String getValue(){return value;} public void update(String value,String by){this.value=value;this.updatedBy=by;this.updatedAt=Instant.now();} }

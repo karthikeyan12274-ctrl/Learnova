@@ -1,0 +1,12 @@
+CREATE TABLE youtube_channels (
+  id BINARY(16) PRIMARY KEY,
+  name VARCHAR(160) NOT NULL,
+  channel_url VARCHAR(500) NOT NULL UNIQUE,
+  playlist_url VARCHAR(500) NULL,
+  category VARCHAR(100) NOT NULL,
+  approved BOOLEAN NOT NULL DEFAULT FALSE,
+  visible BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_youtube_channels_catalog (approved, visible, category)
+);

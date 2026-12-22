@@ -11,8 +11,9 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.context.annotation.Profile;
 
-@Configuration
+@Configuration @Profile("!prod")
 public class SecurityConfig {
     @Bean PasswordEncoder passwordEncoder(){return new BCryptPasswordEncoder();}
     @Bean UserDetailsService users(UserAccountRepository users){return email->users.findByEmailIgnoreCase(email).orElseThrow(()->new UsernameNotFoundException("User not found")).toUserDetails();}

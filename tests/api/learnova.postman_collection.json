@@ -1,0 +1,25 @@
+{
+  "info": {
+    "name": "Learnova API smoke checks",
+    "description": "Small API checks for local development and CI.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [{ "key": "baseUrl", "value": "http://localhost:8080" }],
+  "item": [
+    {
+      "name": "Backend health",
+      "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/actuator/health" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('backend is healthy', () => pm.response.to.have.status(200));", "pm.test('health status is UP', () => pm.expect(pm.response.json().status).to.eql('UP'));" ] } }]
+    },
+    {
+      "name": "Published course catalogue",
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/api/courses" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('course catalogue responds', () => pm.response.to.have.status(200));", "pm.test('catalogue is an array', () => pm.expect(pm.response.json()).to.be.an('array'));" ] } }]
+    },
+    {
+      "name": "Approved YouTube channels",
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/api/channels" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('channel catalogue responds', () => pm.response.to.have.status(200));", "pm.test('channel catalogue is an array', () => pm.expect(pm.response.json()).to.be.an('array'));" ] } }]
+    }
+  ]
+}

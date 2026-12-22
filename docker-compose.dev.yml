@@ -1,0 +1,89 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-learnova}
+      MYSQL_USER: ${MYSQL_USER:-learnova}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-learnova-local-password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-learnova-local-root-password}
+    ports: ["3306:3306"]
+    volumes: ["learnova_mysql:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+  minio:
+    image: minio/minio:RELEASE.2025-02-07T23-21-09Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-learnova-dev}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-learnova-local-only-secret}
+    ports: ["9000:9000", "9001:9001"]
+    volumes: ["learnova_minio:/data"]
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    ports: ["1025:1025", "8025:8025"]
+  backend:
+    build: ./backend
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      MYSQL_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-learnova}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      MYSQL_USER: ${MYSQL_USER:-learnova}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-learnova-local-password}
+      MINIO_URL: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-learnova-dev}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-learnova-local-only-secret}
+      MINIO_BUCKET: learnova-files
+      MAIL_HOST: mailhog
+      MAIL_PORT: 1025
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+    ports: ["8080:8080"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      minio: {condition: service_started}
+      mailhog: {condition: service_started}
+  frontend:
+    build: ./frontend
+    ports: ["4200:80"]
+    depends_on: [backend]
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    ports: ["9090:9090"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on: [backend]
+  grafana:
+    image: grafana/grafana:11.5.2
+    ports: ["3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-learnova-local-grafana}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - learnova_grafana:/var/lib/grafana
+    depends_on: [prometheus]
+  sonarqube:
+    image: sonarqube:community
+    ports: ["9002:9000"]
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonarqube
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD:-learnova-local-sonar}
+    depends_on: [sonar-db]
+    volumes: ["learnova_sonar_data:/opt/sonarqube/data", "learnova_sonar_extensions:/opt/sonarqube/extensions"]
+  sonar-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: ${SONAR_DB_PASSWORD:-learnova-local-sonar}
+      POSTGRES_DB: sonarqube
+    volumes: ["learnova_sonar_db:/var/lib/postgresql/data"]
+volumes:
+  learnova_mysql:
+  learnova_minio:
+  learnova_grafana:
+  learnova_sonar_data:
+  learnova_sonar_extensions:
+  learnova_sonar_db:
