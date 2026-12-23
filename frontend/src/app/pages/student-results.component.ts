@@ -1,12 +1,13 @@
 import { Component, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
-import { AssessmentSubmission, IssuedCertificate, PlatformService } from '../services/platform.service';
+import { AssessmentSubmission, CertificateSignatory, IssuedCertificate, PlatformService } from '../services/platform.service';
 import { CertificateService } from '../services/certificate.service';
 
 @Component({
   standalone: true,
-  imports: [RouterLink, CommonModule],
+  imports: [RouterLink, FormsModule, CommonModule],
   template: `
     <div class="portal">
       <aside class="sidebar">
@@ -28,31 +29,49 @@ import { CertificateService } from '../services/certificate.service';
             <div>
               <span class="eyebrow">Student portal</span>
               <h1>Your performance</h1>
-              <p class="muted">Track your assessment scores, Admin approvals, and downloadable e-certificates.</p>
+              <p class="muted">Track your assessment scores, set your official certificate name, and download QR-verified e-certificates.</p>
             </div>
           </div>
 
           <div class="metrics">
             <div class="metric"><small>Average score</small><strong>{{ avgScore() }}%</strong><em>Across submitted quizzes</em></div>
             <div class="metric"><small>Assessments submitted</small><strong>{{ submissions.length }}</strong><em>{{ pendingCount() }} pending approval</em></div>
-            <div class="metric"><small>Certificates earned</small><strong>{{ certificates.length }}</strong><em>QR-verified PDF credentials</em></div>
+            <div class="metric"><small>Certificates earned</small><strong>{{ certificates.length }}</strong><em>Signed PDF credentials</em></div>
             <div class="metric"><small>Learning streak</small><strong>12 days</strong><em>Personal best</em></div>
           </div>
 
           <section class="panel" *ngIf="certificates.length" style="margin-bottom:18px">
             <div class="panel-head"><h2>Your E-Certificates</h2><span class="pill">{{ certificates.length }} issued</span></div>
-            <div class="cert-row" *ngFor="let cert of certificates">
-              <img *ngIf="qrMap[cert.certificateCode]" [src]="qrMap[cert.certificateCode]" [alt]="cert.certificateCode" class="cert-mini-qr">
-              <div class="doc-row-info">
-                <b>{{ cert.courseTitle }}</b>
-                <small>
-                  Awarded to {{ cert.studentName }} · {{ cert.issuedAt | date:'mediumDate' }}
-                  · <span class="code-text">{{ cert.certificateCode }}</span>
-                </small>
+            <p class="success-text" *ngIf="nameMessage" style="margin-bottom:10px">{{ nameMessage }}</p>
+
+            <div class="cert-item-wrap" *ngFor="let cert of certificates">
+              <div class="cert-row">
+                <img *ngIf="qrMap[cert.certificateCode]" [src]="qrMap[cert.certificateCode]" [alt]="cert.certificateCode" class="cert-mini-qr">
+                <div class="doc-row-info">
+                  <b>{{ cert.courseTitle }}</b>
+                  <small>
+                    Awarded to <b>{{ cert.studentName }}</b> · {{ cert.issuedAt | date:'mediumDate' }}
+                    · Signed by {{ signatory.name }}
+                    · <span class="code-text">{{ cert.certificateCode }}</span>
+                  </small>
+                </div>
+                <div class="doc-row-actions">
+                  <button type="button" class="button outline small-btn" (click)="startEditName(cert)">Edit name</button>
+                  <button type="button" class="button accept-btn small-btn" (click)="download(cert)">Download PDF</button>
+                  <a class="button soft small-btn" [routerLink]="['/verify', cert.certificateCode]" target="_blank">Verify</a>
+                </div>
               </div>
-              <div class="doc-row-actions">
-                <button type="button" class="button accept-btn small-btn" (click)="download(cert)">Download PDF</button>
-                <a class="button outline small-btn" [routerLink]="['/verify', cert.certificateCode]" target="_blank">Verify</a>
+
+              <div class="inline-notes-editor" *ngIf="editingCertCode === cert.certificateCode">
+                <div class="submission-review-row">
+                  <input
+                    type="text"
+                    class="feedback-input"
+                    [(ngModel)]="editingStudentName"
+                    placeholder="Enter your full name for this certificate">
+                  <button type="button" class="button small-btn" (click)="saveCertName(cert)">Save name</button>
+                  <button type="button" class="button outline small-btn" (click)="editingCertCode = null">Cancel</button>
+                </div>
               </div>
             </div>
           </section>
@@ -73,7 +92,7 @@ import { CertificateService } from '../services/certificate.service';
 
           <section class="panel empty-state" *ngIf="!submissions.length && !certificates.length">
             <h2>No assessment submissions yet</h2>
-            <p class="muted">Watch a course video and submit its assessment to earn your verified PDF certificate after Admin approval.</p>
+            <p class="muted">Watch a course video and submit its assessment to earn your signed, QR-verified PDF certificate after Admin approval.</p>
             <a routerLink="/student/courses" class="button">Go to my courses</a>
           </section>
         </main>
@@ -86,9 +105,18 @@ export class StudentResultsComponent {
   private certService = inject(CertificateService);
   submissions: AssessmentSubmission[] = [];
   certificates: IssuedCertificate[] = [];
+  signatory: CertificateSignatory;
   qrMap: Record<string, string> = {};
+  editingCertCode: string | null = null;
+  editingStudentName = '';
+  nameMessage = '';
 
   constructor() {
+    this.signatory = this.service.getCertificateSignatory();
+    this.loadData();
+  }
+
+  private loadData() {
     const user = (localStorage.getItem('learnova_user') || 'student').toLowerCase();
     this.submissions = this.service.allSubmissions().filter(s => s.studentUser.toLowerCase() === user);
     this.certificates = this.service.allCertificates().filter(c => c.studentUser.toLowerCase() === user);
@@ -96,6 +124,22 @@ export class StudentResultsComponent {
       const url = `${window.location.origin}/verify/${c.certificateCode}`;
       void this.certService.qrDataUrl(url, 96).then(img => this.qrMap[c.certificateCode] = img);
     }
+  }
+
+  startEditName(cert: IssuedCertificate) {
+    this.editingCertCode = cert.certificateCode;
+    this.editingStudentName = cert.studentName;
+    this.nameMessage = '';
+  }
+
+  saveCertName(cert: IssuedCertificate) {
+    const clean = this.editingStudentName.trim();
+    if (!clean) return;
+    this.service.saveCertificateName(cert.studentUser, clean);
+    this.service.updateCertificateStudentName(cert.certificateCode, clean);
+    this.editingCertCode = null;
+    this.nameMessage = `Certificate name updated to "${clean}". Click Download PDF for the updated certificate.`;
+    this.loadData();
   }
 
   download(cert: IssuedCertificate) {

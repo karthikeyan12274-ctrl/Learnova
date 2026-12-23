@@ -49,6 +49,7 @@ export interface AssessmentSubmission {
   courseSlug: string;
   courseTitle: string;
   studentUser: string;
+  studentName?: string;
   answers: Record<string, number>;
   correctCount: number;
   totalQuestions: number;
@@ -60,6 +61,14 @@ export interface AssessmentSubmission {
   reviewedAt?: string;
 }
 
+export interface CertificateSignatory {
+  name: string;
+  title: string;
+  signatureDataUrl: string;
+}
+
+export const DEFAULT_SIGNATURE_ASSET = 'assets/director-signature.png';
+
 export interface IssuedCertificate {
   id: string;
   certificateCode: string;
@@ -70,6 +79,9 @@ export interface IssuedCertificate {
   scorePercent?: number;
   issuedAt: string;
   verificationUrl: string;
+  signatoryName?: string;
+  signatoryTitle?: string;
+  signatureDataUrl?: string;
 }
 
 export interface LearningItem {
@@ -236,18 +248,24 @@ export class PlatformService {
     ) || null;
   }
 
-  submitAssessment(assessment: CourseAssessment, answers: Record<string, number>, studentUser?: string): AssessmentSubmission {
+  submitAssessment(assessment: CourseAssessment, answers: Record<string, number>, studentUser?: string, studentName?: string): AssessmentSubmission {
     const total = assessment.questions.length;
     let correct = 0;
     for (const q of assessment.questions) {
       if (answers[q.id] === q.correctIndex) correct++;
+    }
+    const user = studentUser || localStorage.getItem('learnova_user') || 'student';
+    const resolvedName = (studentName || '').trim() || this.savedCertificateName(user);
+    if (resolvedName) {
+      this.saveCertificateName(user, resolvedName);
     }
     const scorePercent = total ? Math.round((correct * 100) / total) : 0;
     const submission: AssessmentSubmission = {
       id: crypto.randomUUID(),
       courseSlug: assessment.courseSlug,
       courseTitle: assessment.courseTitle,
-      studentUser: studentUser || localStorage.getItem('learnova_user') || 'student',
+      studentUser: user,
+      studentName: resolvedName || undefined,
       answers: { ...answers },
       correctCount: correct,
       totalQuestions: total,
@@ -260,20 +278,81 @@ export class PlatformService {
     return submission;
   }
 
-  reviewSubmission(submissionId: string, status: SubmissionStatus, feedback?: string): AssessmentSubmission[] {
+  reviewSubmission(submissionId: string, status: SubmissionStatus, feedback?: string, studentNameOverride?: string): AssessmentSubmission[] {
     let acceptedSub: AssessmentSubmission | null = null;
     const next = this.allSubmissions().map(s => {
       if (s.id !== submissionId) return s;
-      const updated = { ...s, status, feedback: feedback?.trim() || undefined, reviewedAt: new Date().toISOString() };
+      const cleanName = (studentNameOverride || '').trim() || s.studentName;
+      const updated = {
+        ...s,
+        studentName: cleanName,
+        status,
+        feedback: feedback?.trim() || undefined,
+        reviewedAt: new Date().toISOString()
+      };
       if (status === 'ACCEPTED') acceptedSub = updated;
       return updated;
     });
     localStorage.setItem('learnova_assessment_submissions', JSON.stringify(next));
     if (acceptedSub) {
       const sub = acceptedSub as AssessmentSubmission;
-      this.issueCertificateLocal(sub.studentUser, sub.courseSlug, sub.courseTitle, sub.scorePercent);
+      const cert = this.issueCertificateLocal(sub.studentUser, sub.courseSlug, sub.courseTitle, sub.scorePercent, sub.studentName);
+      if (sub.studentName && cert.studentName !== sub.studentName) {
+        this.updateCertificateStudentName(cert.certificateCode, sub.studentName);
+      }
     }
     return next;
+  }
+
+  // Student's saved full name for certificates
+  savedCertificateName(studentUser?: string): string {
+    const user = (studentUser || localStorage.getItem('learnova_user') || 'student').toLowerCase();
+    try {
+      const map = JSON.parse(localStorage.getItem('learnova_student_cert_names') || '{}') as Record<string, string>;
+      return map[user] || '';
+    } catch { return ''; }
+  }
+
+  saveCertificateName(studentUser: string, fullName: string): void {
+    const user = (studentUser || 'student').toLowerCase();
+    try {
+      const map = JSON.parse(localStorage.getItem('learnova_student_cert_names') || '{}') as Record<string, string>;
+      map[user] = fullName.trim();
+      localStorage.setItem('learnova_student_cert_names', JSON.stringify(map));
+    } catch {}
+  }
+
+  // Certificate signatory & handwritten signature image
+  getCertificateSignatory(): CertificateSignatory {
+    try {
+      const raw = JSON.parse(localStorage.getItem('learnova_certificate_signatory') || 'null') as Partial<CertificateSignatory> | null;
+      return {
+        name: (raw?.name || '').trim() || 'Madhumitha, PhD',
+        title: (raw?.title || '').trim() || 'Academic Director',
+        signatureDataUrl: raw?.signatureDataUrl || DEFAULT_SIGNATURE_ASSET
+      };
+    } catch {
+      return {
+        name: 'Madhumitha, PhD',
+        title: 'Academic Director',
+        signatureDataUrl: DEFAULT_SIGNATURE_ASSET
+      };
+    }
+  }
+
+  saveCertificateSignatory(cfg: CertificateSignatory): CertificateSignatory {
+    const clean: CertificateSignatory = {
+      name: cfg.name.trim() || 'Madhumitha, PhD',
+      title: cfg.title.trim() || 'Academic Director',
+      signatureDataUrl: cfg.signatureDataUrl || DEFAULT_SIGNATURE_ASSET
+    };
+    localStorage.setItem('learnova_certificate_signatory', JSON.stringify(clean));
+    return clean;
+  }
+
+  resetCertificateSignatory(): CertificateSignatory {
+    localStorage.removeItem('learnova_certificate_signatory');
+    return this.getCertificateSignatory();
   }
 
   // E-Certificates with unique verification code & duplicate prevention
@@ -295,14 +374,28 @@ export class PlatformService {
     return this.allCertificates().find(c => c.certificateCode.toUpperCase() === target) || null;
   }
 
-  issueCertificateLocal(studentUser: string, courseSlug: string, courseTitle: string, scorePercent?: number): IssuedCertificate {
+  updateCertificateStudentName(certificateCode: string, studentName: string): IssuedCertificate[] {
+    const clean = studentName.trim();
+    if (!clean) return this.allCertificates();
+    const target = certificateCode.trim().toUpperCase();
+    const next = this.allCertificates().map(c =>
+      c.certificateCode.toUpperCase() === target ? { ...c, studentName: clean } : c
+    );
+    localStorage.setItem('learnova_certificates', JSON.stringify(next));
+    return next;
+  }
+
+  issueCertificateLocal(studentUser: string, courseSlug: string, courseTitle: string, scorePercent?: number, studentNameOverride?: string): IssuedCertificate {
     const existing = this.certificateForCourse(courseSlug, studentUser);
     if (existing) return existing;
 
     const code = this.generateCertificateCode();
-    const displayName = studentUser.toLowerCase() === 'student'
+    const savedName = this.savedCertificateName(studentUser);
+    const fallbackName = studentUser.toLowerCase() === 'student'
       ? 'Student'
       : studentUser.replace(/@.*/, '').replace(/[._-]+/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase());
+    const displayName = (studentNameOverride || '').trim() || savedName || fallbackName;
+    const signatory = this.getCertificateSignatory();
     const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:4200';
     const cert: IssuedCertificate = {
       id: crypto.randomUUID(),
@@ -313,7 +406,10 @@ export class PlatformService {
       courseTitle,
       scorePercent,
       issuedAt: new Date().toISOString(),
-      verificationUrl: `${origin}/verify/${code}`
+      verificationUrl: `${origin}/verify/${code}`,
+      signatoryName: signatory.name,
+      signatoryTitle: signatory.title,
+      signatureDataUrl: signatory.signatureDataUrl
     };
     localStorage.setItem('learnova_certificates', JSON.stringify([cert, ...this.allCertificates()]));
     return cert;

@@ -1,10 +1,12 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import QRCode from 'qrcode';
 import { jsPDF } from 'jspdf';
-import { IssuedCertificate } from './platform.service';
+import { DEFAULT_SIGNATURE_ASSET, IssuedCertificate, PlatformService } from './platform.service';
 
 @Injectable({ providedIn: 'root' })
 export class CertificateService {
+  private platform = inject(PlatformService);
+
   async qrDataUrl(verifyUrl: string, width = 180): Promise<string> {
     return QRCode.toDataURL(verifyUrl, {
       width,
@@ -13,9 +15,41 @@ export class CertificateService {
     });
   }
 
+  private async loadImageInfo(src: string): Promise<{ dataUrl: string; width: number; height: number } | null> {
+    try {
+      let dataUrl = src;
+      if (!src.startsWith('data:')) {
+        const res = await fetch(src);
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
+      }
+      const dims = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve({ width: img.naturalWidth || 600, height: img.naturalHeight || 314 });
+        img.onerror = err => reject(err);
+        img.src = dataUrl;
+      });
+      return { dataUrl, ...dims };
+    } catch {
+      return null;
+    }
+  }
+
   async downloadPdf(cert: IssuedCertificate): Promise<void> {
     const verifyUrl = `${window.location.origin}/verify/${cert.certificateCode}`;
     const qrImg = await this.qrDataUrl(verifyUrl, 220);
+
+    const signatory = this.platform.getCertificateSignatory();
+    const signerName = cert.signatoryName || signatory.name;
+    const signerTitle = cert.signatoryTitle || signatory.title;
+    const sigSrc = signatory.signatureDataUrl || cert.signatureDataUrl || DEFAULT_SIGNATURE_ASSET;
+    const sigInfo = await this.loadImageInfo(sigSrc);
 
     const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
     const w = doc.internal.pageSize.getWidth();
@@ -108,18 +142,28 @@ export class CertificateService {
     doc.setTextColor(91, 69, 232);
     doc.text(cert.certificateCode, 74, h - 70);
 
-    // Bottom center: Signature
+    // Bottom center: Handwritten E-Signature image + Signed Person Name & Title
+    if (sigInfo) {
+      const maxW = 148;
+      const maxH = 68;
+      const ratio = Math.min(maxW / sigInfo.width, maxH / sigInfo.height);
+      const drawW = sigInfo.width * ratio;
+      const drawH = sigInfo.height * ratio;
+      const fmt = sigInfo.dataUrl.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
+      doc.addImage(sigInfo.dataUrl, fmt, w / 2 - drawW / 2, h - 106 - drawH, drawW, drawH);
+    }
+
     doc.setDrawColor(148, 163, 184);
     doc.setLineWidth(1);
-    doc.line(w / 2 - 90, h - 102, w / 2 + 90, h - 102);
+    doc.line(w / 2 - 96, h - 102, w / 2 + 96, h - 102);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
     doc.setTextColor(18, 26, 42);
-    doc.text('Learnova Academic Director', w / 2, h - 84, { align: 'center' });
+    doc.text(signerName, w / 2, h - 84, { align: 'center' });
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.setTextColor(100, 116, 139);
-    doc.text('Authorized E-Signature', w / 2, h - 68, { align: 'center' });
+    doc.text(signerTitle, w / 2, h - 68, { align: 'center' });
 
     // Bottom right: Embedded QR Code
     doc.addImage(qrImg, 'PNG', w - 166, h - 168, 92, 92);

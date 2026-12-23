@@ -221,6 +221,26 @@ body{background:radial-gradient(ellipse at 8% 4%,#ede9fe 0,transparent 28%),radi
 .verify-qr{width:92px;height:92px;border-radius:8px;border:1px solid var(--line);padding:4px;flex-shrink:0}
 .verify-qr-row div{display:grid;gap:4px}
 .verify-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.name-input{max-width:240px}
+.cert-name-box{background:#faf8ff;border:1px solid #e4ddff;border-radius:10px;padding:12px 14px;display:grid;gap:6px}
+.cert-name-box input{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff}
+.cert-name-box small{font-size:11px}
+.cert-item-wrap{border-bottom:1px solid var(--line)}
+.cert-item-wrap:last-of-type{border-bottom:0}
+.cert-item-wrap .cert-row{border-bottom:0}
+.sig-config-grid{display:grid;grid-template-columns:1.2fr 1fr;gap:20px;align-items:center}
+.sig-form-fields{display:grid;gap:4px}
+.sig-preview-card{display:grid;gap:10px;text-align:center}
+.sig-preview-box{border:1px dashed #d8b4fe;border-radius:12px;padding:22px 18px 18px;background:linear-gradient(145deg,#fdfcff,#fff);display:grid;justify-items:center;gap:4px}
+.sig-preview-img{max-height:72px;max-width:190px;object-fit:contain;display:block;margin:0 auto}
+.sig-preview-line{width:180px;border-top:1.5px solid #94a3b8;margin:4px 0}
+.sig-preview-box b{font-size:13px;color:var(--ink)}
+.sig-preview-box small{font-size:10px;color:var(--muted)}
+.verify-cred-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:22px;align-items:stretch}
+.verify-sig-box{border:1px dashed #d8b4fe;border-radius:12px;padding:12px 16px;background:#fff;display:grid;justify-items:center;align-content:center;gap:3px}
+.verify-sig-box b{font-size:13px}
+.verify-sig-box small{font-size:10px;color:var(--muted)}
+@media(max-width:760px){.sig-config-grid,.verify-cred-grid{grid-template-columns:1fr}.name-input{max-width:none}}
 @media(max-width:600px){.verify-details{grid-template-columns:1fr}.cert-row{flex-wrap:wrap}.verify-qr-row{flex-direction:column;text-align:center}}
 .assessment-meta-grid{display:grid;grid-template-columns:1.2fr 1.5fr .7fr;gap:14px;margin-bottom:8px}
 .question-composer{display:grid;gap:10px;padding:16px;border:1px dashed #c8d1ff;border-radius:12px;background:#faf9ff;margin:10px 0 16px}

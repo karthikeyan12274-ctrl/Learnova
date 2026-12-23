@@ -179,6 +179,11 @@ import { DocViewerComponent } from '../components/doc-viewer.component';
               <div class="submission-review-row">
                 <input
                   type="text"
+                  class="feedback-input name-input"
+                  [(ngModel)]="studentNameDrafts[sub.id]"
+                  [placeholder]="sub.studentName || 'Student full name on certificate'">
+                <input
+                  type="text"
                   class="feedback-input"
                   [(ngModel)]="feedbackDrafts[sub.id]"
                   [placeholder]="sub.feedback || 'Optional feedback for student...'">
@@ -194,6 +199,53 @@ import { DocViewerComponent } from '../components/doc-viewer.component';
             <p class="muted empty-hint" *ngIf="!filteredSubmissions().length">
               No student submissions in this filter yet.
             </p>
+          </section>
+
+          <!-- Certificate Authorized Signature & Signatory Settings -->
+          <section class="panel uploaded-docs-panel" id="certificate-signature">
+            <div class="panel-head">
+              <div>
+                <h2>Certificate signature &amp; signatory</h2>
+                <small class="muted">Configure the authorized person's handwritten signature, name, and title printed on every e-certificate PDF and verification page.</small>
+              </div>
+              <span class="pill">Active on PDFs</span>
+            </div>
+
+            <div class="sig-config-grid">
+              <div class="sig-form-fields">
+                <label class="form-label">
+                  Signed person name
+                  <input [(ngModel)]="signatoryName" placeholder="e.g. Madhumitha, PhD">
+                </label>
+                <label class="form-label">
+                  Title / designation
+                  <input [(ngModel)]="signatoryTitle" placeholder="e.g. Academic Director">
+                </label>
+                <div class="form-actions">
+                  <input #sigInput type="file" hidden accept="image/png,image/jpeg,image/webp" (change)="uploadSignature($event)">
+                  <button type="button" class="button outline small-btn" (click)="sigInput.click()">
+                    Upload signature image
+                  </button>
+                  <button type="button" class="button outline small-btn" (click)="resetSignature()">
+                    Reset default
+                  </button>
+                  <button type="button" class="button small-btn" (click)="saveSignatory()">
+                    Save signature settings
+                  </button>
+                </div>
+                <p class="success-text" *ngIf="signatoryMessage">{{ signatoryMessage }}</p>
+              </div>
+
+              <div class="sig-preview-card">
+                <span class="eyebrow">Certificate preview</span>
+                <div class="sig-preview-box">
+                  <img *ngIf="signaturePreviewUrl" [src]="signaturePreviewUrl" alt="Authorized signature preview" class="sig-preview-img">
+                  <div class="sig-preview-line"></div>
+                  <b>{{ signatoryName || 'Madhumitha, PhD' }}</b>
+                  <small>{{ signatoryTitle || 'Academic Director' }}</small>
+                </div>
+              </div>
+            </div>
           </section>
 
           <div class="operation-grid" style="margin-top:18px" *ngIf="!isExamRoute">
@@ -370,6 +422,13 @@ export class AdminOperationsComponent {
   submissions: AssessmentSubmission[] = [];
   submissionFilter: 'ALL' | SubmissionStatus = 'ALL';
   feedbackDrafts: Record<string, string> = {};
+  studentNameDrafts: Record<string, string> = {};
+
+  // Certificate signatory state
+  signatoryName = '';
+  signatoryTitle = '';
+  signaturePreviewUrl = '';
+  signatoryMessage = '';
 
   // Chapter state
   chapterTitle = '';
@@ -402,6 +461,7 @@ export class AdminOperationsComponent {
     this.chapterCourse = this.courseOptions[0] || 'Modern JavaScript';
     this.assessmentCourse = this.courseOptions[0] || 'Modern JavaScript';
     this.onAssessmentCourseChange();
+    this.loadSignatory();
     this.refreshSubmissions();
     this.refreshLists();
 
@@ -505,6 +565,51 @@ export class AdminOperationsComponent {
 
   refreshSubmissions() {
     this.submissions = this.service.allSubmissions();
+    for (const s of this.submissions) {
+      if (this.studentNameDrafts[s.id] === undefined && s.studentName) {
+        this.studentNameDrafts[s.id] = s.studentName;
+      }
+    }
+  }
+
+  loadSignatory() {
+    const cfg = this.service.getCertificateSignatory();
+    this.signatoryName = cfg.name;
+    this.signatoryTitle = cfg.title;
+    this.signaturePreviewUrl = cfg.signatureDataUrl;
+  }
+
+  uploadSignature(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    input.value = '';
+    const reader = new FileReader();
+    reader.onload = () => {
+      this.signaturePreviewUrl = String(reader.result);
+      this.signatoryMessage = 'Signature image loaded — click Save signature settings to apply.';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  saveSignatory() {
+    const saved = this.service.saveCertificateSignatory({
+      name: this.signatoryName,
+      title: this.signatoryTitle,
+      signatureDataUrl: this.signaturePreviewUrl
+    });
+    this.signatoryName = saved.name;
+    this.signatoryTitle = saved.title;
+    this.signaturePreviewUrl = saved.signatureDataUrl;
+    this.signatoryMessage = 'Signature & signatory saved for all certificates.';
+  }
+
+  resetSignature() {
+    const cfg = this.service.resetCertificateSignatory();
+    this.signatoryName = cfg.name;
+    this.signatoryTitle = cfg.title;
+    this.signaturePreviewUrl = cfg.signatureDataUrl;
+    this.signatoryMessage = 'Reset to the default authorized signature.';
   }
 
   countByStatus(status: SubmissionStatus): number {
@@ -518,9 +623,10 @@ export class AdminOperationsComponent {
 
   decideSubmission(sub: AssessmentSubmission, status: SubmissionStatus) {
     const feedback = this.feedbackDrafts[sub.id];
-    this.submissions = this.service.reviewSubmission(sub.id, status, feedback);
+    const studentName = this.studentNameDrafts[sub.id];
+    this.submissions = this.service.reviewSubmission(sub.id, status, feedback, studentName);
     this.assessmentMessage = status === 'ACCEPTED'
-      ? `Accepted ${sub.studentUser}'s assessment for ${sub.courseTitle}. Course is now marked Completed.`
+      ? `Accepted ${studentName || sub.studentName || sub.studentUser}'s assessment for ${sub.courseTitle}. E-certificate issued with authorized signature.`
       : `Rejected ${sub.studentUser}'s assessment for ${sub.courseTitle}. Student may retake it.`;
   }
 

@@ -1,7 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
-import { IssuedCertificate, PlatformService } from '../services/platform.service';
+import { CertificateSignatory, IssuedCertificate, PlatformService } from '../services/platform.service';
 import { CertificateService } from '../services/certificate.service';
 
 @Component({
@@ -46,11 +46,20 @@ import { CertificateService } from '../services/certificate.service';
           </div>
         </div>
 
-        <div class="verify-qr-row" *ngIf="qrDataUrl">
-          <img [src]="qrDataUrl" alt="Certificate QR code" class="verify-qr">
-          <div>
-            <b>QR Verification Ready</b>
-            <small class="muted">Employers and institutions can scan this QR code to open this public verification page anytime.</small>
+        <div class="verify-cred-grid">
+          <div class="verify-sig-box">
+            <img [src]="signatory.signatureDataUrl" alt="Authorized signature" class="sig-preview-img">
+            <div class="sig-preview-line"></div>
+            <b>{{ cert.signatoryName || signatory.name }}</b>
+            <small>{{ cert.signatoryTitle || signatory.title }}</small>
+          </div>
+
+          <div class="verify-qr-row" *ngIf="qrDataUrl" style="margin:0">
+            <img [src]="qrDataUrl" alt="Certificate QR code" class="verify-qr">
+            <div>
+              <b>QR Verification Ready</b>
+              <small class="muted">Scan to open this verification page anytime.</small>
+            </div>
           </div>
         </div>
 
@@ -80,9 +89,11 @@ export class VerifyCertificateComponent {
   code = '';
   loading = true;
   certificate: IssuedCertificate | null = null;
+  signatory: CertificateSignatory;
   qrDataUrl: string | null = null;
 
   constructor() {
+    this.signatory = this.platform.getCertificateSignatory();
     this.route.paramMap.subscribe(params => {
       this.code = params.get('code') || '';
       this.verify(this.code);
@@ -109,7 +120,6 @@ export class VerifyCertificateComponent {
         this.finish(cert);
       },
       error: () => {
-        // Fallback to localStorage certificates in offline/local preview mode
         const local = this.platform.findCertificateByCode(code);
         this.finish(local);
       }

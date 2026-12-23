@@ -259,6 +259,18 @@ import { DocViewerComponent } from '../components/doc-viewer.component';
                 </div>
               </article>
 
+              <div class="cert-name-box">
+                <label class="form-label" style="margin:0">
+                  <span>Full name to print on your E-Certificate</span>
+                  <input
+                    type="text"
+                    name="studentCertName"
+                    [(ngModel)]="studentCertName"
+                    placeholder="e.g. Karthikeyan S">
+                </label>
+                <small class="muted">You can enter your full official name here (or update it later from My Results).</small>
+              </div>
+
               <p class="error" *ngIf="quizError">{{ quizError }}</p>
               <div class="composer-actions">
                 <small class="muted">{{ answeredCount() }} / {{ assessment!.questions.length }} answered</small>
@@ -494,6 +506,7 @@ export class LessonComponent {
   assessment: CourseAssessment | null = null;
   submission: AssessmentSubmission | null = null;
   selectedAnswers: Record<string, number> = {};
+  studentCertName = '';
   retaking = false;
   quizError = '';
 
@@ -572,6 +585,7 @@ export class LessonComponent {
       );
     }
     this.selectedAnswers = {};
+    this.studentCertName = this.service.savedCertificateName() || this.certificate?.studentName || '';
     this.retaking = false;
     this.quizError = '';
   }
@@ -648,7 +662,7 @@ export class LessonComponent {
       return;
     }
     this.quizError = '';
-    this.submission = this.service.submitAssessment(this.assessment, this.selectedAnswers);
+    this.submission = this.service.submitAssessment(this.assessment, this.selectedAnswers, undefined, this.studentCertName);
     this.retaking = false;
     this.statusMessage = `Assessment submitted (${this.submission.scorePercent}%). Waiting for Admin to accept so this course is marked Completed.`;
   }

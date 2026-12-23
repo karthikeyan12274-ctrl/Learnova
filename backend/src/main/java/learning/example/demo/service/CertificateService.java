@@ -13,6 +13,7 @@ import learning.example.demo.repository.CertificateRepository;
 import learning.example.demo.repository.CourseRepository;
 import learning.example.demo.repository.UserAccountRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.security.SecureRandom;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -39,18 +41,50 @@ public class CertificateService {
     private final CourseRepository courses;
     private final PasswordEncoder encoder;
     private final String frontendUrl;
+    private final String signatoryName;
+    private final String signatoryTitle;
+    private final String defaultSignatureDataUri;
 
     public CertificateService(
             CertificateRepository certificates,
             UserAccountRepository users,
             CourseRepository courses,
             PasswordEncoder encoder,
-            @Value("${app.frontend-url:http://localhost:4200}") String frontendUrl) {
+            @Value("${app.frontend-url:http://localhost:4200}") String frontendUrl,
+            @Value("${app.certificate.signatory-name:Madhumitha, PhD}") String signatoryName,
+            @Value("${app.certificate.signatory-title:Academic Director}") String signatoryTitle) {
         this.certificates = certificates;
         this.users = users;
         this.courses = courses;
         this.encoder = encoder;
         this.frontendUrl = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
+        this.signatoryName = signatoryName;
+        this.signatoryTitle = signatoryTitle;
+        this.defaultSignatureDataUri = loadDefaultSignatureDataUri();
+    }
+
+    // Backwards-compatible constructor used by unit tests
+    CertificateService(
+            CertificateRepository certificates,
+            UserAccountRepository users,
+            CourseRepository courses,
+            PasswordEncoder encoder,
+            String frontendUrl) {
+        this(certificates, users, courses, encoder, frontendUrl,
+                "Madhumitha, PhD", "Academic Director");
+    }
+
+    private static String loadDefaultSignatureDataUri() {
+        try {
+            ClassPathResource resource = new ClassPathResource("certificate/director-signature.png");
+            if (!resource.exists()) return "";
+            try (InputStream in = resource.getInputStream()) {
+                byte[] bytes = in.readAllBytes();
+                return "data:image/png;base64," + Base64.getEncoder().encodeToString(bytes);
+            }
+        } catch (Exception ignored) {
+            return "";
+        }
     }
 
     @Transactional
@@ -86,6 +120,9 @@ public class CertificateService {
     public String verificationUrl(String certificateCode) {
         return frontendUrl + "/verify/" + certificateCode;
     }
+
+    public String getSignatoryName() { return signatoryName; }
+    public String getSignatoryTitle() { return signatoryTitle; }
 
     public String generateUniqueCode() {
         for (int attempt = 0; attempt < 20; attempt++) {
@@ -142,6 +179,11 @@ public class CertificateService {
         String code = escapeXml(cert.getCertificateCode());
         String issuedDate = escapeXml(ISSUE_DATE_FMT.format(cert.getIssuedAt()));
         String safeVerifyUrl = escapeXml(verifyUrl);
+        String safeSigner = escapeXml(signatoryName);
+        String safeTitle = escapeXml(signatoryTitle);
+        String sigBlock = defaultSignatureDataUri.isBlank()
+                ? ""
+                : "<img class=\"sig-img\" src=\"" + defaultSignatureDataUri + "\" alt=\"Authorized Signature\"/>";
 
         return """
                 <!DOCTYPE html>
@@ -152,16 +194,17 @@ public class CertificateService {
                     @page { size: A4 landscape; margin: 0; }
                     body { margin: 0; padding: 28px; font-family: Helvetica, Arial, sans-serif; background: #f5f3ff; color: #121a2a; }
                     .frame { border: 6px solid #5b45e8; border-radius: 12px; background: #ffffff; padding: 14px; }
-                    .inner { border: 2px solid #d8b4fe; border-radius: 8px; padding: 40px 54px; text-align: center; }
+                    .inner { border: 2px solid #d8b4fe; border-radius: 8px; padding: 36px 54px; text-align: center; }
                     .brand { color: #6d28d9; font-size: 16px; font-weight: bold; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 10px; }
                     h1 { font-size: 38px; margin: 6px 0 8px 0; color: #1e1b4b; letter-spacing: 1px; }
-                    .subtitle { font-size: 14px; color: #64748b; margin-bottom: 24px; }
+                    .subtitle { font-size: 14px; color: #64748b; margin-bottom: 22px; }
                     .recipient { font-size: 34px; font-weight: bold; color: #6d28d9; border-bottom: 2px solid #e9d5ff; display: inline-block; padding: 0 28px 8px 28px; margin: 10px 0 18px 0; }
                     .statement { font-size: 14px; color: #475569; margin: 6px 0; }
-                    .course { font-size: 24px; font-weight: bold; color: #121a2a; margin: 10px 0 26px 0; }
-                    .footer { width: 100%%; margin-top: 28px; border-collapse: collapse; }
+                    .course { font-size: 24px; font-weight: bold; color: #121a2a; margin: 10px 0 18px 0; }
+                    .footer { width: 100%%; margin-top: 18px; border-collapse: collapse; }
                     .footer td { vertical-align: bottom; padding: 4px 10px; }
-                    .sig-line { border-top: 1px solid #94a3b8; width: 180px; margin: 0 auto 6px auto; }
+                    .sig-img { max-height: 64px; max-width: 170px; display: block; margin: 0 auto 2px auto; }
+                    .sig-line { border-top: 1px solid #94a3b8; width: 190px; margin: 0 auto 6px auto; }
                     .meta-label { font-size: 10px; color: #64748b; text-transform: uppercase; letter-spacing: 1px; }
                     .meta-val { font-size: 13px; font-weight: bold; color: #121a2a; margin-top: 2px; }
                     .qr { width: 104px; height: 104px; border: 1px solid #e2e8f0; padding: 4px; border-radius: 6px; }
@@ -186,9 +229,10 @@ public class CertificateService {
                             <div class="meta-val">%s</div>
                           </td>
                           <td style="width:34%%; text-align:center;">
+                            %s
                             <div class="sig-line"></div>
-                            <div class="meta-val">Learnova Academic Director</div>
-                            <div class="meta-label">Authorized E-Signature</div>
+                            <div class="meta-val">%s</div>
+                            <div class="meta-label">%s</div>
                           </td>
                           <td style="width:33%%; text-align:right;">
                             <img class="qr" src="%s" alt="Verification QR Code"/>
@@ -200,7 +244,7 @@ public class CertificateService {
                   </div>
                 </body>
                 </html>
-                """.formatted(name, course, issuedDate, code, qrDataUri, safeVerifyUrl);
+                """.formatted(name, course, issuedDate, code, sigBlock, safeSigner, safeTitle, qrDataUri, safeVerifyUrl);
     }
 
     private UserAccount resolveUser(Authentication auth) {
